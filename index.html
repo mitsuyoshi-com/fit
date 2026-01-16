@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>発電レポート（CSV合算版）</title>
+  <style>
+    :root{
+      --bg:#f6f8fb;
+      --card:#ffffff;
+      --text:#0f172a;
+      --muted:#475569;
+      --line:#e2e8f0;
+      --accent:#2563eb;
+      --good:#16a34a;
+      --warn:#f59e0b;
+      --bad:#dc2626;
+      --shadow:0 10px 25px rgba(2,6,23,.08);
+      --r:16px;
+    }
+    *{box-sizing:border-box;}
+    body{margin:0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans JP", "Hiragino Kaku Gothic ProN", Meiryo, Arial, sans-serif; color:var(--text); background:var(--bg);}
+    .page{max-width:1100px; margin:0 auto; padding:26px 18px 60px;}
+    .header{display:flex; justify-content:space-between; gap:16px; align-items:flex-start;}
+    .brand{display:flex; flex-direction:column; gap:6px;}
+    .brand .title{font-size:22px; font-weight:900; letter-spacing:.02em;}
+    .brand .sub{color:var(--muted); font-size:13px;}
+    .meta{text-align:right; color:var(--muted); font-size:12px; line-height:1.6;}
+
+    .grid{display:grid; gap:14px; margin-top:14px;}
+    .grid.cols2{grid-template-columns: 1.25fr .75fr;}
+    @media (max-width: 980px){ .grid.cols2{grid-template-columns:1fr;} .meta{text-align:left;} .header{flex-direction:column;} }
+
+    .card{background:var(--card); border:1px solid var(--line); border-radius:var(--r); box-shadow:var(--shadow); padding:16px;}
+    .card h2{margin:0 0 10px; font-size:14px; letter-spacing:.06em; color:var(--muted); text-transform:uppercase;}
+    .hint{color:var(--muted); font-size:12px; line-height:1.7; margin-top:8px;}
+    .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center;}
+    .row + .row{margin-top:10px;}
+    label{font-size:12px; color:var(--muted); font-weight:800;}
+    input[type="text"], select{
+      border:1px solid var(--line); border-radius:12px; padding:10px 12px; font-size:13px; background:#fff; min-width:220px;
+    }
+    input[type="file"]{font-size:13px;}
+    .btn{
+      border:1px solid var(--line); background:#fff; padding:10px 12px; border-radius:12px; cursor:pointer; font-weight:900; font-size:12px;
+    }
+    .btn.primary{background:var(--accent); border-color:var(--accent); color:#fff;}
+    .btn.danger{background:#fff; border-color:#fecaca; color:#b91c1c;}
+    .btn:active{transform:translateY(1px);}
+    .pill{display:inline-flex; align-items:center; gap:8px; padding:6px 10px; border-radius:999px; font-weight:900; font-size:12px; border:1px solid var(--line); background:#f8fafc;}
+    .dot{width:9px; height:9px; border-radius:999px; background:var(--accent);}
+    .dot.good{background:var(--good);}
+    .dot.warn{background:var(--warn);}
+    .dot.bad{background:var(--bad);}
+
+    .kv{display:grid; grid-template-columns: 160px 1fr; gap:10px; align-items:center; padding:10px 0; border-top:1px dashed var(--line);}
+    .kv:first-of-type{border-top:none; padding-top:0;}
+    .k{color:var(--muted); font-size:12px; font-weight:800;}
+    .v{font-weight:900; font-size:14px;}
+
+    .stats{display:grid; grid-template-columns: repeat(3, 1fr); gap:12px;}
+    @media (max-width: 780px){ .stats{grid-template-columns:1fr;} }
+    .stat{background:#fbfdff; border:1px solid var(--line); border-radius:14px; padding:12px;}
+    .stat .label{color:var(--muted); font-size:12px; font-weight:800;}
+    .stat .value{font-size:20px; font-weight:1000; margin-top:6px;}
+    .stat .note{color:var(--muted); font-size:12px; margin-top:6px; line-height:1.5;}
+
+    .barwrap{margin-top:10px; border:1px solid var(--line); border-radius:14px; padding:12px; background:#ffffff;}
+    .barrow{display:grid; grid-template-columns: 140px 1fr 100px; gap:10px; align-items:center; padding:8px 0;}
+    .barrow + .barrow{border-top:1px dashed var(--line);}
+    .barlabel{font-size:12px; color:var(--muted); font-weight:900;}
+    .bar{height:12px; background:#e2e8f0; border-radius:999px; overflow:hidden;}
+    .bar > span{display:block; height:100%; background:var(--accent); width:0;}
+    .bar.alt > span{background:#0ea5e9;}
+    .barval{font-size:12px; text-align:right; color:var(--muted); font-weight:900;}
+
+    .gauge{display:flex; gap:12px; align-items:center; margin-top:10px;}
+    .ring{width:110px; height:110px;}
+    .gtext .big{font-size:22px; font-weight:1000;}
+    .gtext .small{font-size:12px; color:var(--muted); margin-top:4px; line-height:1.5;}
+
+    .table{width:100%; border-collapse:separate; border-spacing:0; overflow:hidden; border:1px solid var(--line); border-radius:14px; margin-top:10px;}
+    .table th, .table td{padding:10px 10px; font-size:12px; border-bottom:1px solid var(--line); vertical-align:top;}
+    .table th{background:#f8fafc; text-align:left; color:var(--muted); font-weight:900;}
+    .table tr:last-child td{border-bottom:none;}
+    .right{text-align:right;}
+    .mono{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;}
+    .foot{margin-top:14px; color:var(--muted); font-size:12px; line-height:1.7;}
+
+    @media print{
+      body{background:#fff;}
+      .page{max-width:none; padding:0;}
+      .card{box-shadow:none;}
+      .no-print{display:none !important;}
+      /* A4横向き */
+      @page{size:A4 landscape; margin:10mm;}
+      .card{break-inside:avoid;}
+      .barwrap{break-inside:avoid;}
+      .table{break-inside:avoid;}
+      /* スマートなカラー寄せ（印刷時） */
+      :root{ --accent:#1d4ed8; }
+      .table th{background:#eef2ff;}
+      .stat{background:#f8fafc;}
+      .pill{background:#eef2ff;}
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="header">
+      <div class="brand">
+        <div class="title">発電レポート（CSV合算版）</div>
+        <div class="sub">CSVを読み込み → 施主でグルーピング → 複数センサーを合算して1枚に出力</div>
+      </div>
+      <div class="meta" id="metaBox">
+        作成日：<span id="today"></span><br/>
+        出力形式：HTML（A4印刷対応）<br/>
+        読込状態：未読込
+      </div>
+    </div>
+
+    <!-- 操作パネル -->
+    <div class="card no-print" style="margin-top:14px;">
+      <h2>1 CSV読込</h2>
+      <div class="row">
+        <label>CSVファイル</label>
+        <input id="csvFile" type="file" accept=".csv,text/csv" />
+        <button class="btn primary" id="btnLoad">読み込む</button>
+        <button class="btn danger" id="btnReset">リセット</button>
+      </div>
+
+      <div class="row">
+        <label>対象月（表示用）</label>
+        <select id="targetMonth"></select>
+
+        <label>会社名（表示用）</label>
+        <input id="companyName" type="text" placeholder="例：株式会社エスココーポレーション" style="min-width:320px;" />
+      </div>
+
+      <div class="hint">
+        CSVの文字コードがShift_JIS（CP932）の場合、ブラウザ標準読み込みだと文字化けします。<br/>
+        このHTMLはUTF-8/Shift_JISを自動判定して読み込みます。
+      </div>
+    </div>
+
+    <!-- マッピング -->
+    <div class="card no-print" id="mapCard" style="display:none;">
+      <h2>2 列マッピング（必要な列だけ設定）</h2>
+
+      <div class="row">
+        <label>施主名</label>
+        <select id="col_customer"></select>
+
+        <label>設備名（区画など）</label>
+        <select id="col_facility"></select>
+
+        <label>都道府県</label>
+        <select id="col_pref"></select>
+      </div>
+
+      <div class="row">
+        <label>商品ID</label>
+        <select id="col_product"></select>
+
+        <label>センサー名</label>
+        <select id="col_sensor_name"></select>
+
+        <label>センサーID</label>
+        <select id="col_sensor_id"></select>
+      </div>
+
+      <div class="row">
+        <label>状況（いいかんじ等）</label>
+        <select id="col_status"></select>
+
+        <label>推定（月間kWh）</label>
+        <select id="col_est_month"></select>
+
+        <label>実績（月間kWh）</label>
+        <select id="col_act_month"></select>
+      </div>
+
+      <div class="row">
+        <label>最大パネル容量（kW）</label>
+        <select id="col_panel_kw"></select>
+
+        <label>最大発電量（1時間kWh）</label>
+        <select id="col_max_hour"></select>
+
+        <label>累計発電実績（%）</label>
+        <select id="col_cum_pct"></select>
+      </div>
+
+      <div class="row">
+        <button class="btn primary" id="btnBuildIndex">施主一覧を作成</button>
+      </div>
+
+      <div class="hint">
+        合算ルール（デフォルト）<br/>
+        ・推定（月間kWh）と実績（月間kWh）は合計<br/>
+        ・最大パネル容量（kW）は合計（センサー別に分割されている前提）<br/>
+        ・最大発電量（1時間kWh）は最大値<br/>
+        ・達成率は「実績合計 ÷ 推定合計 × 100」
+      </div>
+    </div>
+
+    <!-- 施主選択 -->
+    <div class="card no-print" id="selectCard" style="display:none;">
+      <h2>3 施主選択</h2>
+      <div class="row">
+        <label>施主</label>
+        <select id="customerSelect" style="min-width:420px;"></select>
+
+        <button class="btn primary" id="btnRender">レポート生成</button>
+        <button class="btn" id="btnPrint">印刷（A4）</button>
+        <button class="btn" id="btnCopyJson">集計JSONをコピー</button>
+      </div>
+      <div class="hint">ここで選んだ施主の「複数センサー」を合算して、下のレポートに反映します。</div>
+    </div>
+
+    <!-- レポート出力 -->
+    <div class="grid cols2" id="reportGrid" style="display:none;">
+      <div class="card">
+        <h2>顧客・設備情報</h2>
+
+        <div class="kv" id="companyRow">
+          <div class="k">会社名</div>
+          <div class="v" id="r_company">-</div>
+        </div>
+
+        <div class="kv"><div class="k">施主様名</div><div class="v" id="r_customer">-</div></div>
+        <div class="kv"><div class="k">都道府県</div><div class="v" id="r_pref">-</div></div>
+        <div class="kv"><div class="k">対象月</div><div class="v" id="r_month">-</div></div>
+
+        <div class="kv">
+          <div class="k">状態（達成率ベース）</div>
+          <div class="v"><span class="pill"><span class="dot" id="r_statusDot"></span><span id="r_statusText">-</span></span></div>
+        </div>
+
+        <div class="barwrap">
+          <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:10px;">
+            <div style="font-weight:1000;">月間発電量の比較（合算）</div>
+            <div style="color:var(--muted); font-size:12px;">推定と実績（kWh）</div>
+          </div>
+
+          <div class="barrow">
+            <div class="barlabel">推定（月間）</div>
+            <div class="bar"><span id="barEst"></span></div>
+            <div class="barval" id="valEst">-</div>
+          </div>
+          <div class="barrow">
+            <div class="barlabel">実績（月間）</div>
+            <div class="bar alt"><span id="barAct"></span></div>
+            <div class="barval" id="valAct">-</div>
+          </div>
+        </div>
+
+        <div class="foot">
+          下の「センサー内訳」は、同一施主の複数センサーをまとめた明細です。
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>主要指標（合算）</h2>
+
+        <div class="stats">
+          <div class="stat">
+            <div class="label">最大パネル容量（合計）</div>
+            <div class="value"><span id="r_panel_kw">-</span> <span style="font-size:12px; color:var(--muted); font-weight:900;">kW</span></div>
+            <div class="note">複数センサー分を合算</div>
+          </div>
+
+          <div class="stat">
+            <div class="label">最大発電量（1時間）</div>
+            <div class="value"><span id="r_max_hour">-</span> <span style="font-size:12px; color:var(--muted); font-weight:900;">kWh</span></div>
+            <div class="note">複数センサーの中で最大</div>
+          </div>
+
+          <div class="stat">
+            <div class="label">月間達成率</div>
+            <div class="value"><span id="r_month_pct">-</span>%</div>
+            <div class="note">実績合計 ÷ 推定合計</div>
+          </div>
+        </div>
+
+        <div class="gauge">
+          <svg class="ring" viewBox="0 0 120 120" aria-label="達成率">
+            <circle cx="60" cy="60" r="46" fill="none" stroke="#e2e8f0" stroke-width="12"/>
+            <circle id="ring" cx="60" cy="60" r="46" fill="none" stroke="#2563eb" stroke-width="12"
+                    stroke-linecap="round" transform="rotate(-90 60 60)"
+                    stroke-dasharray="0 999"/>
+            <text x="60" y="58" text-anchor="middle" font-size="22" fill="#0f172a" id="ringText">-</text>
+            <text x="60" y="78" text-anchor="middle" font-size="11" fill="#475569">達成率</text>
+          </svg>
+          <div class="gtext">
+            <div class="big"><span id="r_gauge_big">-</span>%</div>
+            <div class="small">
+              目安：95〜110%を「安定」<br/>
+              低い場合は日射・停止・通信欠損など確認
+            </div>
+          </div>
+        </div>
+
+        <div class="foot">
+          達成率は合算で再計算します（センサー別%をそのまま平均しません）。
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="detailCard" style="display:none;">
+      <h2>センサー内訳</h2>
+      <table class="table" id="detailTable">
+        <thead>
+          <tr>
+            <th style="width:220px;">設備名</th>
+            <th style="width:180px;">センサー</th>
+            <th>商品ID / センサーID</th>
+            <th class="right">推定（月間kWh）</th>
+            <th class="right">実績（月間kWh）</th>
+            <th class="right">パネル（kW）</th>
+            <th class="right">最大（1時間kWh）</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+
+      <div class="foot" id="encodingInfo"></div>
+    </div>
+
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  function formatDateJP(d){
+    const y = d.getFullYear();
+    const m = String(d.getMonth()+1).padStart(2,'0');
+    const day = String(d.getDate()).padStart(2,'0');
+    return `${y}-${m}-${day}`;
+  }
+  $("today").textContent = formatDateJP(new Date());
+
+  function safeText(v){ return (v === null || v === undefined) ? "" : String(v).trim(); }
+
+  function toNumber(v){
+    const s = safeText(v)
+      .replace(/,/g,'')
+      .replace(/％/g,'%')
+      .replace(/%/g,'')
+      .replace(/kWh|kw|kW|ｋｗｈ|ＫＷＨ|ＫＷ|ｋＷ/gi,'')
+      .trim();
+    if (!s) return 0;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : 0;
+  }
+  function clamp(n,a,b){ return Math.max(a, Math.min(b, n)); }
+  function round(n, d){ const p = Math.pow(10,d); return Math.round((n + Number.EPSILON)*p)/p; }
+
+  // 対象月：クリック選択式（直近24ヶ月）
+  (function buildMonthSelect(){
+    const sel = $("targetMonth");
+    sel.innerHTML = "";
+    const now = new Date();
+    const base = new Date(now.getFullYear(), now.getMonth(), 1);
+    for (let i=0; i<24; i++){
+      const d = new Date(base.getFullYear(), base.getMonth()-i, 1);
+      const y = d.getFullYear();
+      const m = String(d.getMonth()+1).padStart(2,'0');
+      const label = `${y}年${m}月`;
+      const value = `${y}${m}`;
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = label;
+      sel.appendChild(opt);
+    }
+    // デフォルト：前月
+    const prev = new Date(base.getFullYear(), base.getMonth()-1, 1);
+    const pv = `${prev.getFullYear()}${String(prev.getMonth()+1).padStart(2,'0')}`;
+    sel.value = pv;
+  })();
+
+  // ===== CSVパーサ（クォート対応） =====
+  function parseCSV(text){
+    text = text.replace(/^\uFEFF/, "");
+    const rows = [];
+    let i=0, field="", row=[], inQuotes=false;
+
+    while(i < text.length){
+      const c = text[i];
+      if(inQuotes){
+        if(c === '"'){
+          const next = text[i+1];
+          if(next === '"'){ field += '"'; i+=2; continue; }
+          inQuotes=false; i++; continue;
+        }else{ field += c; i++; continue; }
+      }else{
+        if(c === '"'){ inQuotes=true; i++; continue; }
+        if(c === ','){ row.push(field); field=""; i++; continue; }
+        if(c === '\r'){
+          if(text[i+1] === '\n') i++;
+          row.push(field); rows.push(row);
+          row=[]; field=""; i++; continue;
+        }
+        if(c === '\n'){
+          row.push(field); rows.push(row);
+          row=[]; field=""; i++; continue;
+        }
+        field += c; i++;
+      }
+    }
+    if(field.length || row.length){ row.push(field); rows.push(row); }
+
+    const cleaned = rows.filter(r => r.some(x => safeText(x) !== ""));
+    if(cleaned.length === 0) return {headers:[], records:[]};
+
+    const headers = cleaned[0].map(h => safeText(h));
+    const records = cleaned.slice(1).map(r => {
+      const obj = {};
+      headers.forEach((h, idx) => obj[h] = r[idx] ?? "");
+      return obj;
+    });
+    return {headers, records};
+  }
+
+  // ===== 文字コード：UTF-8 → ダメなら CP932(Shift_JIS) =====
+  function looksMojiBake(s){
+    const rep = (s.match(/\uFFFD/g) || []).length;
+    return rep >= 3;
+  }
+
+  async function readFileSmart(file){
+    const buf = await file.arrayBuffer();
+
+    let textUtf8 = "";
+    try{
+      textUtf8 = new TextDecoder("utf-8", {fatal:false}).decode(buf);
+    }catch(e){ textUtf8 = ""; }
+
+    const firstLine = textUtf8.split(/\r\n|\n|\r/)[0] || "";
+    if (textUtf8 && !looksMojiBake(firstLine)) {
+      return { text: textUtf8, encoding: "UTF-8" };
+    }
+
+    const encCandidates = ["cp932", "shift_jis", "sjis"];
+    for (const enc of encCandidates){
+      try{
+        const t = new TextDecoder(enc, {fatal:false}).decode(buf);
+        const fl = t.split(/\r\n|\n|\r/)[0] || "";
+        if (t && !looksMojiBake(fl)) return { text: t, encoding: enc.toUpperCase() };
+      }catch(e){}
+    }
+
+    return { text: textUtf8, encoding: "UTF-8(推定)" };
+  }
+
+  // ===== 列推定 =====
+  function guessColumn(headers, candidates){
+    const lower = headers.map(h => (h||"").toLowerCase());
+    for (const cand of candidates){
+      const c = cand.toLowerCase();
+      const idx = lower.findIndex(h => h.includes(c));
+      if (idx >= 0) return headers[idx];
+    }
+    return "";
+  }
+  function fillSelect(selectId, headers, guessed){
+    const sel = $(selectId);
+    sel.innerHTML = "";
+    const optEmpty = document.createElement("option");
+    optEmpty.value = "";
+    optEmpty.textContent = "未設定";
+    sel.appendChild(optEmpty);
+    headers.forEach(h => {
+      const opt = document.createElement("option");
+      opt.value = h;
+      opt.textContent = h;
+      sel.appendChild(opt);
+    });
+    if (guessed && headers.includes(guessed)) sel.value = guessed;
+  }
+  function buildAllSelects(headers){
+    fillSelect("col_customer", headers, guessColumn(headers, ["施主", "顧客", "需要家", "お客様", "customer"]));
+    fillSelect("col_facility", headers, guessColumn(headers, ["設備", "区画", "site", "facility"]));
+    fillSelect("col_pref", headers, guessColumn(headers, ["都道府県", "県", "pref"]));
+    fillSelect("col_product", headers, guessColumn(headers, ["商品id", "商品ID", "product"]));
+    fillSelect("col_sensor_name", headers, guessColumn(headers, ["センサー", "sensor"]));
+    fillSelect("col_sensor_id", headers, guessColumn(headers, ["センサーid", "センサーID", "sensor id", "機器id", "機器ID"]));
+    fillSelect("col_status", headers, guessColumn(headers, ["状況", "ステータス", "status"]));
+    // 初期入力指定：推定は「累計推定発電量」、実績は「累計発電量(1ヶ月)」
+    fillSelect("col_est_month", headers, guessColumn(headers, ["累計推定発電量", "推定（月間", "推定月間", "推定 発電量", "estimate", "estimated"]));
+    fillSelect("col_act_month", headers, guessColumn(headers, ["累計発電量(1ヶ月)", "累計発電量（1ヶ月", "実績（月間", "実績月間", "実績 発電量", "actual"]));
+    fillSelect("col_panel_kw", headers, guessColumn(headers, ["最大パネル", "パネル容量", "kW"]));
+    fillSelect("col_max_hour", headers, guessColumn(headers, ["最大発電量（1時間", "最大発電量", "1時間"]));
+    fillSelect("col_cum_pct", headers, guessColumn(headers, ["累計発電実績", "累計"]));
+  }
+
+  function statusFromPct(pct){
+    if (pct >= 95 && pct <= 110) return {text:"安定", cls:"good"};
+    if (pct < 95) return {text:"要確認", cls:"warn"};
+    return {text:"好調", cls:"good"};
+  }
+
+  // ===== 状態 =====
+  let RAW = { headers:[], records:[] };
+  let INDEX = {};
+  let LAST_SUMMARY = null;
+  let LAST_ENCODING = "";
+
+  $("btnReset").addEventListener("click", () => {
+    RAW = {headers:[], records:[]};
+    INDEX = {};
+    LAST_SUMMARY = null;
+    LAST_ENCODING = "";
+    $("metaBox").innerHTML = `作成日：${formatDateJP(new Date())}<br/>出力形式：HTML（A4印刷対応）<br/>読込状態：未読込`;
+    $("mapCard").style.display = "none";
+    $("selectCard").style.display = "none";
+    $("reportGrid").style.display = "none";
+    $("detailCard").style.display = "none";
+    $("customerSelect").innerHTML = "";
+    $("csvFile").value = "";
+    $("encodingInfo").textContent = "";
+  });
+
+  $("btnLoad").addEventListener("click", async () => {
+    const file = $("csvFile").files?.[0];
+    if (!file){ alert("CSVファイルを選択してください。"); return; }
+
+    const { text, encoding } = await readFileSmart(file);
+    LAST_ENCODING = encoding;
+
+    RAW = parseCSV(text);
+
+    if (!RAW.headers.length || !RAW.records.length){
+      alert("CSVの読み込みに失敗しました（空、または形式不明）。");
+      return;
+    }
+
+    buildAllSelects(RAW.headers);
+    $("mapCard").style.display = "block";
+    $("metaBox").innerHTML = `作成日：${formatDateJP(new Date())}<br/>出力形式：HTML（A4印刷対応）<br/>読込状態：読込完了（${RAW.records.length}行 / ${encoding}）`;
+  });
+
+  $("btnBuildIndex").addEventListener("click", () => {
+    const colCustomer = $("col_customer").value;
+    if (!colCustomer){ alert("施主名の列を設定してください。"); return; }
+
+    INDEX = {};
+    for (const r of RAW.records){
+      const name = safeText(r[colCustomer]);
+      if (!name) continue;
+      if (!INDEX[name]) INDEX[name] = [];
+      INDEX[name].push(r);
+    }
+
+    const customers = Object.keys(INDEX).sort((a,b)=>a.localeCompare(b,'ja'));
+    if (!customers.length){ alert("施主が見つかりませんでした。施主名の列を確認してください。"); return; }
+
+    $("customerSelect").innerHTML = "";
+    customers.forEach(c => {
+      const opt = document.createElement("option");
+      opt.value = c;
+      opt.textContent = `${c}（${INDEX[c].length}件）`;
+      $("customerSelect").appendChild(opt);
+    });
+
+    $("selectCard").style.display = "block";
+    alert("施主一覧を作成しました。");
+  });
+
+  $("btnRender").addEventListener("click", () => {
+    const customer = $("customerSelect").value;
+    if (!customer){ alert("施主を選択してください。"); return; }
+    const rows = INDEX[customer] || [];
+    if (!rows.length){ alert("対象データがありません。"); return; }
+
+    const mapping = getMapping();
+    const summary = aggregateCustomer(customer, rows, mapping);
+    renderReport(summary);
+
+    $("reportGrid").style.display = "grid";
+    $("detailCard").style.display = "block";
+    LAST_SUMMARY = summary;
+    $("encodingInfo").textContent = `読み込み文字コード：${LAST_ENCODING}`;
+  });
+
+  $("btnPrint").addEventListener("click", () => window.print());
+
+  $("btnCopyJson").addEventListener("click", async () => {
+    if (!LAST_SUMMARY){ alert("先にレポートを生成してください。"); return; }
+    const txt = JSON.stringify(LAST_SUMMARY, null, 2);
+    try{ await navigator.clipboard.writeText(txt); alert("集計JSONをコピーしました。"); }
+    catch(e){ alert("コピーに失敗しました。ブラウザの権限をご確認ください。"); }
+  });
+
+  function getMapping(){
+    return {
+      customer: $("col_customer").value,
+      facility: $("col_facility").value,
+      pref: $("col_pref").value,
+      product: $("col_product").value,
+      sensorName: $("col_sensor_name").value,
+      sensorId: $("col_sensor_id").value,
+      status: $("col_status").value,
+      estMonth: $("col_est_month").value,
+      actMonth: $("col_act_month").value,
+      panelKW: $("col_panel_kw").value,
+      maxHour: $("col_max_hour").value,
+      cumPct: $("col_cum_pct").value
+    };
+  }
+
+  function aggregateCustomer(customerName, rows, m){
+    const company = safeText($("companyName").value);
+    const monthValue = safeText($("targetMonth").value);
+    const monthLabel = $("targetMonth").selectedOptions?.[0]?.textContent || monthValue || "（対象月未設定）";
+
+    let estSum = 0, actSum = 0, panelSum = 0, maxHourMax = 0;
+    const pref = (m.pref ? safeText(rows[0][m.pref]) : "") || "—";
+
+    const details = rows.map(r => {
+      const facility = m.facility ? safeText(r[m.facility]) : "";
+      const sensorName = m.sensorName ? safeText(r[m.sensorName]) : "";
+      const product = m.product ? safeText(r[m.product]) : "";
+      const sensorId = m.sensorId ? safeText(r[m.sensorId]) : "";
+
+      const est = m.estMonth ? toNumber(r[m.estMonth]) : 0;
+      const act = m.actMonth ? toNumber(r[m.actMonth]) : 0;
+      const panel = m.panelKW ? toNumber(r[m.panelKW]) : 0;
+      const maxHour = m.maxHour ? toNumber(r[m.maxHour]) : 0;
+
+      estSum += est;
+      actSum += act;
+      panelSum += panel;
+      maxHourMax = Math.max(maxHourMax, maxHour);
+
+      return {
+        facility, sensorName, product, sensorId,
+        est_month_kwh: est, act_month_kwh: act, panel_kw: panel, max_hour_kwh: maxHour
+      };
+    });
+
+    const monthPct = estSum > 0 ? (actSum / estSum) * 100 : 0;
+    const s = statusFromPct(monthPct);
+
+    return {
+      generated_on: formatDateJP(new Date()),
+      company_name: company,
+      target_month: monthLabel,
+      target_month_value: monthValue,
+      customer_name: customerName,
+      prefecture: pref,
+      summary: {
+        est_month_kwh_sum: round(estSum, 3),
+        act_month_kwh_sum: round(actSum, 3),
+        month_achievement_pct: round(monthPct, 1),
+        panel_kw_sum: round(panelSum, 2),
+        max_hour_kwh_max: round(maxHourMax, 4),
+        status_text: s.text,
+        status_level: s.cls
+      },
+      sensors: details
+    };
+  }
+
+  function renderReport(rep){
+    // 会社名：未入力なら表示させない
+    if (!rep.company_name){
+      $("companyRow").style.display = "none";
+    } else {
+      $("companyRow").style.display = "";
+      $("r_company").textContent = rep.company_name;
+    }
+
+    $("r_customer").textContent = rep.customer_name;
+    $("r_pref").textContent = rep.prefecture;
+    $("r_month").textContent = rep.target_month;
+
+    $("r_statusText").textContent = rep.summary.status_text;
+    $("r_statusDot").className = "dot " + rep.summary.status_level;
+
+    $("r_panel_kw").textContent = rep.summary.panel_kw_sum.toFixed(2);
+    $("r_max_hour").textContent = rep.summary.max_hour_kwh_max.toFixed(4);
+    $("r_month_pct").textContent = rep.summary.month_achievement_pct.toFixed(1);
+
+    const est = rep.summary.est_month_kwh_sum;
+    const act = rep.summary.act_month_kwh_sum;
+    const max = Math.max(est, act, 1);
+    $("barEst").style.width = clamp((est/max)*100, 0, 100).toFixed(1) + "%";
+    $("barAct").style.width = clamp((act/max)*100, 0, 100).toFixed(1) + "%";
+    $("valEst").textContent = `${est.toFixed(3)} kWh`;
+    $("valAct").textContent = `${act.toFixed(3)} kWh`;
+
+    const pct = clamp(rep.summary.month_achievement_pct, 0, 200);
+    const ringPct = clamp(pct, 0, 100);
+    const r = 46, c = 2*Math.PI*r, p = ringPct/100, filled = c*p;
+    $("ring").setAttribute("stroke-dasharray", `${filled} ${c-filled}`);
+
+    if (rep.summary.status_level === "good") $("ring").setAttribute("stroke", "#16a34a");
+    else if (rep.summary.status_level === "warn") $("ring").setAttribute("stroke", "#f59e0b");
+    else $("ring").setAttribute("stroke", "#dc2626");
+
+    $("ringText").textContent = `${rep.summary.month_achievement_pct.toFixed(0)}%`;
+    $("r_gauge_big").textContent = rep.summary.month_achievement_pct.toFixed(0);
+
+    const tbody = $("detailTable").querySelector("tbody");
+    tbody.innerHTML = "";
+    rep.sensors.forEach(s => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${escapeHtml(s.facility || "—")}</td>
+        <td>${escapeHtml(s.sensorName || "—")}</td>
+        <td class="mono">${escapeHtml((s.product || "—") + " / " + (s.sensorId || "—"))}</td>
+        <td class="right">${numCell(s.est_month_kwh,3)}</td>
+        <td class="right">${numCell(s.act_month_kwh,3)}</td>
+        <td class="right">${numCell(s.panel_kw,2)}</td>
+        <td class="right">${numCell(s.max_hour_kwh,4)}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    $("reportGrid").style.display = "grid";
+  }
+
+  function numCell(n, fixed){ return (Number.isFinite(n)?n:0).toFixed(fixed); }
+
+  function escapeHtml(str){
+    return String(str)
+      .replaceAll("&","&amp;")
+      .replaceAll("<","&lt;")
+      .replaceAll(">","&gt;")
+      .replaceAll('"',"&quot;")
+      .replaceAll("'","&#039;");
+  }
+</script>
+</body>
+</html>
